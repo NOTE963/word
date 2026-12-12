@@ -74,6 +74,10 @@ html,body{overscroll-behavior:none}
 .hm{flex:1;padding:13px 8px;font-size:14px;font-weight:700;letter-spacing:.06em;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px}
 .hm.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .modeTag{text-align:center;font-size:12px;font-weight:700;letter-spacing:.24em;color:var(--acc);margin-top:14px}
+.kinds{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.kd{padding:9px 14px;font-size:13px;font-weight:700;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;opacity:.5}
+.kd.on{opacity:1;background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#modeDesc{white-space:pre-line}
 </style>
 </head>
 <body>
@@ -88,6 +92,7 @@ html,body{overscroll-behavior:none}
 <label>モードを選んでルームを作る</label>
 <div class="modes"><button class="hm on" data-m="bakuro">暴露モード</button><button class="hm" data-m="wolf">ワードウルフ</button></div>
 <div class="hint" id="homeDesc" style="margin:8px 0 0"></div>
+<div id="kindBox"><label>出す話題の種類</label><div class="kinds" id="kinds"></div></div>
 <button class="main" id="create">ルームを作る</button>
 <label>ルーム番号で参加</label>
 <input id="codeIn" inputmode="numeric" maxlength="4" placeholder="4桁の番号">
@@ -283,7 +288,7 @@ function enter(c,host){code=c;isHost=host;roomRef=db.ref("rooms/"+c);joined=true
 $("create").onclick=function(){var n=myName();if(!n)return;err("");
  var c=String(Math.floor(1000+Math.random()*9000)),r=db.ref("rooms/"+c);
  r.once("value").then(function(s){if(s.exists()&&s.child("players").exists()){err("もう一度押してください");return}
-  var o={host:me,mode:selMode,started:false,round:{n:0},players:{}};o.players[me]={name:n};
+  var o={host:me,mode:selMode,started:false,round:{n:0},players:{}};if(selMode==="bakuro")o.kinds=selKinds.slice();o.players[me]={name:n};
   return r.set(o).then(function(){enter(c,true)})}).catch(function(e){err("接続エラー: "+e.message)})};
 $("join").onclick=function(){var n=myName();if(!n)return;err("");
  var c=$("codeIn").value.trim(),r=db.ref("rooms/"+c);
@@ -306,7 +311,7 @@ function onRoom(s){
  ids.forEach(function(id){var d=document.createElement("div");d.className="pl"+(id===data.host?" h":"");var av=document.createElement("b");av.textContent=ps[id].name.charAt(0);var nm=document.createElement("span");nm.textContent=ps[id].name;d.appendChild(av);d.appendChild(nm);if(data.mode==="ogiri"||data.mode==="wolf"){var pt=document.createElement("em");pt.textContent=((data.scores||{})[id]||0)+"pt";d.appendChild(pt)}$("players").appendChild(d)});
  isHost=(data.host===me);
  var md=data.mode||"bakuro";$("modeTag").textContent=md==="wolf"?"ワードウルフ（恋愛）":"暴露モード";
- $("modeDesc").textContent=md==="wolf"?"違う単語を持つ狼を探そう。市民は狼を当て、狼は逃げ切るか逆転を狙う":"名前や本音を暴露し合うモード";
+ $("modeDesc").textContent=md==="wolf"?"違う単語を持つ狼を探そう。市民は狼を当て、狼は逃げ切るか逆転を狙う":"名前や本音を暴露し合うモード"+(data.kinds?"\n話題："+data.kinds.map(function(k){var f=KINDS.filter(function(x){return x[0]===k})[0];return f?f[1]:k}).join("・"):"");
  $("draw").classList.toggle("hide",!isHost);
  $("draw").disabled=ids.length<(data.mode==="wolf"?3:2)||busy;
  var rd0=data.round||{};$("draw").textContent=btnLabel(data);
@@ -338,11 +343,12 @@ $("draw").onclick=function(){if(!data)return;var ps=data.players||{},ids=Object.
   if(y<0.4)round={n:n,type:"say",og:true,topic:pk(OGQ),shown:0};
   else if(y<0.65)round={n:n,type:"say",og:true,fig:Math.floor(Math.random()*1e9),topic:pk(OGW),shown:0};
   else round={n:n,type:"draw",og:true,topic:pk(OGD),shown:0}}
- else if(x<0.15){var v=pk(VOTES);round={n:n,type:"vote",topic:v.q,a:v.a,b:v.b,reveal:false}}
- else if(x<0.29){round={n:n,type:"pvote",topic:pk(PVQ),reveal:false}}
- else if(x<0.43){round={n:n,type:"say",topic:pk(SAYQ),shown:0}}
- else if(x<0.55){round={n:n,type:"draw",topic:pk(DRQ),shown:0}}
- else{var t=pk(TOPICS),cand=ids.filter(function(i){return i!==lastPick}),p=pk(cand);lastPick=p;round={n:n,type:"ask",topic:t,name:ps[p].name}}
+ else{var ks=(data.kinds&&data.kinds.length)?data.kinds:["ask","vote","pvote","say","draw"],kd=pk(ks);
+  if(kd==="vote"){var v=pk(VOTES);round={n:n,type:"vote",topic:v.q,a:v.a,b:v.b,reveal:false}}
+  else if(kd==="pvote"){round={n:n,type:"pvote",topic:pk(PVQ),reveal:false}}
+  else if(kd==="say"){round={n:n,type:"say",topic:pk(SAYQ),shown:0}}
+  else if(kd==="draw"){round={n:n,type:"draw",topic:pk(DRQ),shown:0}}
+  else{var t=pk(TOPICS),cand=ids.filter(function(i){return i!==lastPick}),p=pk(cand);lastPick=p;round={n:n,type:"ask",topic:t,name:ps[p].name}}}
  $("draw").disabled=true;
  var u={started:true,round:round,votes:null,answers:null,draws:null};if(!data.started)u.scores=null;roomRef.update(u)};
 
@@ -426,9 +432,13 @@ function drawFig(cv,seed){var W=cv.width,c=cv.getContext("2d"),s=seed>>>0;functi
   if(k===3||rnd()<.4)c.stroke();else c.fill()}}
 function figEl(seed){var c=el("canvas","fig");c.width=360;c.height=360;drawFig(c,seed);return c}
 function lblOf(r){if(r.og)return r.type==="draw"?"　大喜利・イラスト":(r.fig!==undefined?"　大喜利・これは何？":"　大喜利・回答");returnlblOf(r)}
+var KINDS=[["ask","名前を暴露"],["vote","多数決"],["pvote","指名投票"],["say","全員回答"],["draw","お絵かき"]];
+var selKinds=KINDS.map(function(k){return k[0]});
+function renderKinds(){var b=$("kinds");b.innerHTML="";KINDS.forEach(function(k){var x=el("button","kd"+(selKinds.indexOf(k[0])>=0?" on":""),k[1]);
+ x.onclick=function(){var i=selKinds.indexOf(k[0]);if(i>=0){if(selKinds.length>1)selKinds.splice(i,1)}else selKinds.push(k[0]);renderKinds()};b.appendChild(x)})}
 var selMode="bakuro",HD={bakuro:"名前や本音を暴露し合うモード",wolf:"恋愛ワードでワードウルフ。違う単語を持つ狼を探すモード（3人以上）"};
-function setHome(){document.querySelectorAll(".hm").forEach(function(b){b.classList.toggle("on",b.dataset.m===selMode)});$("homeDesc").textContent=HD[selMode]}
-document.querySelectorAll(".hm").forEach(function(b){b.onclick=function(){selMode=b.dataset.m;setHome()}});setHome();
+function setHome(){document.querySelectorAll(".hm").forEach(function(b){b.classList.toggle("on",b.dataset.m===selMode)});$("homeDesc").textContent=HD[selMode];$("kindBox").classList.toggle("hide",selMode!=="bakuro")}
+document.querySelectorAll(".hm").forEach(function(b){b.onclick=function(){selMode=b.dataset.m;setHome()}});renderKinds();setHome();
 function advance(){var rd=data.round,ids=Object.keys(data.players||{});
  var key=rd.n+"|"+(rd.order?"o":"i")+(rd.vphase?"v":"");if(advKey===key)return;advKey=key;
  if((rd.type==="say"||rd.type==="draw")&&!rd.order)roomRef.child("round").update({order:shuf(ids),shown:1});
